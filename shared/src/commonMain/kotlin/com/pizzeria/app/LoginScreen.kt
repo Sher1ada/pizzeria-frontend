@@ -25,10 +25,6 @@ fun LoginScreen(
     val scope = rememberCoroutineScope()
     val activeError = externalErrorMessage ?: errorMessage
 
-    Text(
-        text = "Prueba multi plataforma ",
-        style = MaterialTheme.typography.headlineMedium
-    )
 
     Column(
         modifier = Modifier
@@ -37,6 +33,10 @@ fun LoginScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        Text(
+            text = "Prueba multiplataforma",
+            style = MaterialTheme.typography.headlineMedium
+        )
         Text(
             text = "Pizzería - Inicio de Sesión",
             style = MaterialTheme.typography.headlineMedium
