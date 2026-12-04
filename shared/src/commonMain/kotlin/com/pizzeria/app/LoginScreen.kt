@@ -25,6 +25,11 @@ fun LoginScreen(
     val scope = rememberCoroutineScope()
     val activeError = externalErrorMessage ?: errorMessage
 
+    Text(
+        text = "Prueba multi plataforma ",
+        style = MaterialTheme.typography.headlineMedium
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
