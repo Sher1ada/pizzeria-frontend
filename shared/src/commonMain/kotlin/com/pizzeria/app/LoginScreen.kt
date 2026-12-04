@@ -34,7 +34,7 @@ fun LoginScreen(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "Prueba multi",
+            text = "Prueba de entrega",
             style = MaterialTheme.typography.headlineMedium
         )
         Text(
