@@ -1,6 +1,5 @@
 package com.pizzeria.app
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 
 @Composable
@@ -10,17 +9,21 @@ fun App(
     var userRole by remember { mutableStateOf<String?>(null) }
     var userName by remember { mutableStateOf<String?>(null) }
 
-    MaterialTheme {
+    PizzeriaTheme {
         if (userRole == null || userName == null) {
             LoginScreen(
                 onLoginSuccess = { role, nombre ->
-                    userRole = role
+                    val cleanRole = role.uppercase().trim()
+                    KtorClient.currentUserRole = cleanRole
+                    userRole = cleanRole
                     userName = nombre
                 },
                 onBiometricClick = onBiometricClick?.let { triggerBiometric ->
                     {
                         triggerBiometric { role, nombre ->
-                            userRole = role
+                            val cleanRole = role.uppercase().trim()
+                            KtorClient.currentUserRole = cleanRole
+                            userRole = cleanRole
                             userName = nombre
                         }
                     }
@@ -28,15 +31,16 @@ fun App(
             )
         } else {
             val logoutAction = {
+                KtorClient.logout()
                 userRole = null
                 userName = null
             }
 
-            when (userRole!!.uppercase()) {
+            when (userRole!!) {
                 "ADMINISTRADOR", "ADMIN" -> AdminScreen(nombre = userName!!, onLogout = logoutAction)
                 "SUPERVISOR" -> SupervisorScreen(nombre = userName!!, onLogout = logoutAction)
-                "CLIENTE" -> ClientScreen(nombre = userName!!, onLogout = logoutAction)
                 "VENDEDOR" -> VendedorScreen(nombre = userName!!, onLogout = logoutAction)
+                "CLIENTE" -> ClientScreen(nombre = userName!!, onLogout = logoutAction)
                 else -> ClientScreen(nombre = userName!!, onLogout = logoutAction)
             }
         }
