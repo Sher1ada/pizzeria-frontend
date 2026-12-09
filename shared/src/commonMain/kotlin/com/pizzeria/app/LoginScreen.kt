@@ -28,7 +28,12 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    var successMessage by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
+
+    // Estados para los diálogos de Registro y Recuperación
+    var showRegisterDialog by remember { mutableStateOf(false) }
+    var showForgotDialog by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val activeError = externalErrorMessage ?: errorMessage
@@ -83,18 +88,18 @@ fun LoginScreen(
                     color = PizzeriaColors.TextMuted
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 OutlinedTextField(
                     value = username,
                     onValueChange = {
                         username = it
-                        if (errorMessage.isNotEmpty()) errorMessage = ""
+                        errorMessage = ""
+                        successMessage = ""
                     },
                     label = { Text("Usuario") },
                     leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                     singleLine = true,
-                    isError = activeError.isNotEmpty() && username.isBlank(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -104,7 +109,8 @@ fun LoginScreen(
                     value = password,
                     onValueChange = {
                         password = it
-                        if (errorMessage.isNotEmpty()) errorMessage = ""
+                        errorMessage = ""
+                        successMessage = ""
                     },
                     label = { Text("Contraseña") },
                     leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
@@ -118,17 +124,30 @@ fun LoginScreen(
                     },
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                     singleLine = true,
-                    isError = activeError.isNotEmpty() && password.isBlank(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (activeError.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    StatusBanner(message = activeError, isError = true)
+                // Botón "¿Olvidaste tu usuario o contraseña?"
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    TextButton(onClick = { showForgotDialog = true }) {
+                        Text(
+                            text = "¿Olvidaste tu usuario o contraseña?",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                if (activeError.isNotEmpty()) {
+                    StatusBanner(message = activeError, isError = true)
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
 
+                if (successMessage.isNotEmpty()) {
+                    StatusBanner(message = successMessage, isError = false)
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                // Botón principal Ingresar
                 Button(
                     onClick = {
                         val cleanUser = username.trim()
@@ -140,6 +159,7 @@ fun LoginScreen(
 
                         isLoading = true
                         errorMessage = ""
+                        successMessage = ""
 
                         scope.launch {
                             val response = KtorClient.login(LoginRequest(cleanUser, cleanPass))
@@ -170,18 +190,174 @@ fun LoginScreen(
                     }
                 }
 
-                if (onBiometricClick != null) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = onBiometricClick,
-                        modifier = Modifier.fillMaxWidth().height(46.dp)
-                    ) {
-                        Icon(Icons.Default.Fingerprint, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Usar Huella Digital")
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Botón Ingresar con Huella (visible en móvil y web)
+                OutlinedButton(
+                    onClick = {
+                        if (onBiometricClick != null) {
+                            onBiometricClick()
+                        } else {
+                            errorMessage = "El inicio con huella digital requiere el sensor biométrico de la app móvil Android."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Icon(Icons.Default.Fingerprint, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Ingresar con Huella")
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider()
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Apartado para registrarse
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text("¿No tienes cuenta?", style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { showRegisterDialog = true }) {
+                        Text("Regístrate aquí", fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
+    }
+
+    // --- DIÁLOGO DE REGISTRO DE CLIENTE ---
+    if (showRegisterDialog) {
+        var regUser by remember { mutableStateOf("") }
+        var regPass by remember { mutableStateOf("") }
+        var regError by remember { mutableStateOf("") }
+        var regLoading by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { if (!regLoading) showRegisterDialog = false },
+            title = { Text("Crear Cuenta Nueva", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Regístrate como cliente para ordenar tus pizzas.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = regUser,
+                        onValueChange = { regUser = it; regError = "" },
+                        label = { Text("Nuevo Usuario") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = regPass,
+                        onValueChange = { regPass = it; regError = "" },
+                        label = { Text("Contraseña (mín. 4 caracteres)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (regError.isNotEmpty()) {
+                        Text(regError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !regLoading,
+                    onClick = {
+                        if (regUser.trim().length < 3 || regPass.trim().length < 4) {
+                            regError = "Usuario (mín. 3 letras) y contraseña (mín. 4 caracteres) requeridos."
+                            return@Button
+                        }
+                        regLoading = true
+                        scope.launch {
+                            val res = KtorClient.register(LoginRequest(regUser.trim(), regPass.trim()))
+                            regLoading = false
+                            if (res.success) {
+                                username = regUser.trim()
+                                password = ""
+                                successMessage = res.message
+                                errorMessage = ""
+                                showRegisterDialog = false
+                            } else {
+                                regError = res.message
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (regLoading) "Registrando..." else "Registrarme")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRegisterDialog = false }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    // --- DIÁLOGO DE RECUPERAR USUARIO / CONTRASEÑA ---
+    if (showForgotDialog) {
+        var recUser by remember { mutableStateOf(username) }
+        var newPass by remember { mutableStateOf("") }
+        var recError by remember { mutableStateOf("") }
+        var recLoading by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { if (!recLoading) showForgotDialog = false },
+            title = { Text("Recuperar Acceso", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Ingresa tu nombre de usuario para asignar una nueva contraseña. Si olvidaste tu usuario, contacta al Administrador.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = recUser,
+                        onValueChange = { recUser = it; recError = "" },
+                        label = { Text("Tu Usuario") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newPass,
+                        onValueChange = { newPass = it; recError = "" },
+                        label = { Text("Nueva Contraseña") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (recError.isNotEmpty()) {
+                        Text(recError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !recLoading,
+                    onClick = {
+                        if (recUser.trim().isEmpty() || newPass.trim().length < 4) {
+                            recError = "Ingresa un usuario válido y una contraseña de mínimo 4 caracteres."
+                            return@Button
+                        }
+                        recLoading = true
+                        scope.launch {
+                            val res = KtorClient.resetPassword(LoginRequest(recUser.trim(), newPass.trim()))
+                            recLoading = false
+                            if (res.success) {
+                                username = recUser.trim()
+                                password = ""
+                                successMessage = res.message
+                                errorMessage = ""
+                                showForgotDialog = false
+                            } else {
+                                recError = res.message
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (recLoading) "Guardando..." else "Restablecer")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForgotDialog = false }) { Text("Cancelar") }
+            }
+        )
     }
 }
