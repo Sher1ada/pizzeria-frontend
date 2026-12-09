@@ -62,7 +62,6 @@ data class ApiResponse(
 )
 
 object KtorClient {
-    // ⚠️ CAMBIA ESTA URL POR LA URL DE TU SERVICIO EN RENDER (sin barra final)
     private const val BASE_URL = "https://pizzeria-backend-ez13.onrender.com"
 
     // Rol activo de la sesión para enviarlo en el header X-User-Role
@@ -207,6 +206,28 @@ object KtorClient {
             }.body()
         } catch (e: Exception) {
             ApiResponse(false, "Error al eliminar usuario: ${e.message}")
+        }
+    }
+
+    suspend fun register(request: LoginRequest): ApiResponse {
+        return try {
+            client.post("$BASE_URL/register") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.body()
+        } catch (e: Exception) {
+            ApiResponse(false, "Error de conexión al registrar: ${e.message}")
+        }
+    }
+
+    suspend fun resetPassword(request: LoginRequest): ApiResponse {
+        return try {
+            client.post("$BASE_URL/reset-password") {
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }.body()
+        } catch (e: Exception) {
+            ApiResponse(false, "Error de conexión al restablecer: ${e.message}")
         }
     }
 }
