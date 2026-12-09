@@ -80,6 +80,10 @@ object KtorClient {
             connectTimeoutMillis = 60_000
             socketTimeoutMillis = 60_000
         }
+        // Evita compresión Gzip/Brotli incompatible con el chequeo de Content-Length en WasmJs
+        defaultRequest {
+            header(HttpHeaders.AcceptEncoding, "identity")
+        }
     }
 
     // --- AUTENTICACIÓN ---
@@ -209,6 +213,7 @@ object KtorClient {
         }
     }
 
+    // --- REGISTRO Y RECUPERACIÓN ---
     suspend fun register(request: LoginRequest): ApiResponse {
         return try {
             client.post("$BASE_URL/register") {
