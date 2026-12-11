@@ -1,16 +1,15 @@
 package com.pizzeria.app
 
 import io.ktor.client.*
-import io.ktor.client.call.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
+import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-// DTOs adicionales para soportar CRUD completo en el frontend
 @Serializable
 data class ProductRequest(
     val name: String,
@@ -64,26 +63,28 @@ data class ApiResponse(
 object KtorClient {
     private const val BASE_URL = "https://pizzeria-backend-ez13.onrender.com"
 
-    // Rol activo de la sesión para enviarlo en el header X-User-Role
     var currentUserRole: String = ""
+
+    private val jsonParser = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+    }
 
     val client = HttpClient {
         install(ContentNegotiation) {
-            json(Json {
-                ignoreUnknownKeys = true
-                prettyPrint = true
-            })
+            json(jsonParser)
         }
-        // Timeout de 60s para soportar el despertar en frío de la capa gratuita de Render
         install(HttpTimeout) {
             requestTimeoutMillis = 60_000
             connectTimeoutMillis = 60_000
             socketTimeoutMillis = 60_000
         }
-        // Evita compresión Gzip/Brotli incompatible con el chequeo de Content-Length en WasmJs
-        defaultRequest {
-            header(HttpHeaders.AcceptEncoding, "identity")
-        }
+    }
+
+    // Evita el error Content-Length mismatch en WasmJs al leer el cuerpo como texto
+    private suspend inline fun <reified T> HttpResponse.safeBody(): T {
+        val rawText = this.bodyAsText()
+        return jsonParser.decodeFromString(rawText)
     }
 
     // --- AUTENTICACIÓN ---
@@ -92,7 +93,7 @@ object KtorClient {
             val response: LoginResponse = client.post("$BASE_URL/login") {
                 contentType(ContentType.Application.Json)
                 setBody(request)
-            }.body()
+            }.safeBody()
 
             if (response.success && response.role != null) {
                 currentUserRole = response.role
@@ -102,7 +103,7 @@ object KtorClient {
             e.printStackTrace()
             LoginResponse(
                 success = false,
-                message = "No se pudo conectar con el servidor (puede estar despertando en Render, intenta en unos segundos)."
+                message = "Error de conexión: ${e.message}"
             )
         }
     }
@@ -114,7 +115,7 @@ object KtorClient {
     // --- PRODUCTOS ---
     suspend fun fetchProducts(): List<Product> {
         return try {
-            client.get("$BASE_URL/products").body()
+            client.get("$BASE_URL/products").safeBody()
         } catch (e: Exception) {
             e.printStackTrace()
             emptyList()
@@ -127,7 +128,7 @@ object KtorClient {
                 contentType(ContentType.Application.Json)
                 header("X-User-Role", currentUserRole)
                 setBody(request)
-            }.body()
+            }.safeBody()
         } catch (e: Exception) {
             ApiResponse(false, "Error al crear producto: ${e.message}")
         }
@@ -139,7 +140,7 @@ object KtorClient {
                 contentType(ContentType.Application.Json)
                 header("X-User-Role", currentUserRole)
                 setBody(request)
-            }.body()
+            }.safeBody()
         } catch (e: Exception) {
             ApiResponse(false, "Error al actualizar producto: ${e.message}")
         }
@@ -149,7 +150,7 @@ object KtorClient {
         return try {
             client.delete("$BASE_URL/products/$id") {
                 header("X-User-Role", currentUserRole)
-            }.body()
+            }.safeBody()
         } catch (e: Exception) {
             ApiResponse(false, "Error al eliminar producto: ${e.message}")
         }
@@ -160,7 +161,7 @@ object KtorClient {
         return try {
             client.get("$BASE_URL/orders") {
                 header("X-User-Role", currentUserRole)
-            }.body()
+            }.safeBody()
         } catch (e: Exception) {
             e.printStackTrace()
             emptyList()
@@ -173,7 +174,7 @@ object KtorClient {
                 contentType(ContentType.Application.Json)
                 header("X-User-Role", currentUserRole)
                 setBody(request)
-            }.body()
+            }.safeBody()
         } catch (e: Exception) {
             ApiResponse(false, "Error al registrar pedido: ${e.message}")
         }
@@ -184,7 +185,7 @@ object KtorClient {
         return try {
             client.get("$BASE_URL/users") {
                 header("X-User-Role", currentUserRole)
-            }.body()
+            }.safeBody()
         } catch (e: Exception) {
             e.printStackTrace()
             emptyList()
@@ -197,7 +198,7 @@ object KtorClient {
                 contentType(ContentType.Application.Json)
                 header("X-User-Role", currentUserRole)
                 setBody(request)
-            }.body()
+            }.safeBody()
         } catch (e: Exception) {
             ApiResponse(false, "Error al crear usuario: ${e.message}")
         }
@@ -207,7 +208,7 @@ object KtorClient {
         return try {
             client.delete("$BASE_URL/users/$username") {
                 header("X-User-Role", currentUserRole)
-            }.body()
+            }.safeBody()
         } catch (e: Exception) {
             ApiResponse(false, "Error al eliminar usuario: ${e.message}")
         }
@@ -219,7 +220,7 @@ object KtorClient {
             client.post("$BASE_URL/register") {
                 contentType(ContentType.Application.Json)
                 setBody(request)
-            }.body()
+            }.safeBody()
         } catch (e: Exception) {
             ApiResponse(false, "Error de conexión al registrar: ${e.message}")
         }
@@ -230,7 +231,7 @@ object KtorClient {
             client.post("$BASE_URL/reset-password") {
                 contentType(ContentType.Application.Json)
                 setBody(request)
-            }.body()
+            }.safeBody()
         } catch (e: Exception) {
             ApiResponse(false, "Error de conexión al restablecer: ${e.message}")
         }
