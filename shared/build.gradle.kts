@@ -59,6 +59,8 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
             implementation("io.ktor:ktor-client-cio:3.0.3")
+            implementation("androidx.biometric:biometric:1.1.0")
+            implementation("androidx.core:core-ktx:1.13.1")
         }
 
         jvmMain.dependencies {
