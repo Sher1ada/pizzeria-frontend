@@ -74,7 +74,7 @@ data class ApiResponse(
 )
 
 object KtorClient {
-    private const val BASE_URL = "[https://pizzeria-backend-ez13.onrender.com](https://pizzeria-backend-ez13.onrender.com)"
+    private const val BASE_URL = "https://" + "pizzeria-backend-ez13.onrender.com"
 
     var currentUserRole: String = ""
 
