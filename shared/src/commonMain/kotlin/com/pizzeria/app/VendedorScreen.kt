@@ -104,7 +104,6 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
                                                         isError = !res.success
                                                         statusMsg = res.message
                                                         if (res.success) {
-                                                            // Lo quitamos de inmediato de la vista y recargamos
                                                             pendingOrders = pendingOrders.filterNot { it.id == order.id }
                                                             refreshData()
                                                         }
