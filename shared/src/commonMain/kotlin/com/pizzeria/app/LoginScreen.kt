@@ -31,7 +31,6 @@ fun LoginScreen(
     var successMessage by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
 
-    // Estados para los diálogos de Registro y Recuperación
     var showRegisterDialog by remember { mutableStateOf(false) }
     var showForgotDialog by remember { mutableStateOf(false) }
 
@@ -127,7 +126,6 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Botón "¿Olvidaste tu usuario o contraseña?"
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                     TextButton(onClick = { showForgotDialog = true }) {
                         Text(
@@ -147,7 +145,6 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
-                // Botón principal Ingresar
                 Button(
                     onClick = {
                         val cleanUser = username.trim()
@@ -166,6 +163,8 @@ fun LoginScreen(
                             isLoading = false
 
                             if (response.success && !response.role.isNullOrBlank()) {
+                                BiometricHelper.saveCredentials(cleanUser, cleanPass)
+                                PushNotificationHelper.requestPermission()
                                 onLoginSuccess(response.role, response.nombre ?: cleanUser)
                             } else {
                                 errorMessage = response.message
@@ -192,15 +191,33 @@ fun LoginScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Botón Ingresar con Huella (visible en móvil y web)
                 OutlinedButton(
                     onClick = {
                         if (onBiometricClick != null) {
                             onBiometricClick()
                         } else {
-                            errorMessage = "El inicio con huella digital requiere el sensor biométrico de la app móvil Android."
+                            errorMessage = ""
+                            BiometricHelper.authenticate(
+                                onSuccess = { creds ->
+                                    isLoading = true
+                                    scope.launch {
+                                        val response = KtorClient.login(LoginRequest(creds.username, creds.password))
+                                        isLoading = false
+                                        if (response.success && !response.role.isNullOrBlank()) {
+                                            PushNotificationHelper.requestPermission()
+                                            onLoginSuccess(response.role, response.nombre ?: creds.username)
+                                        } else {
+                                            errorMessage = response.message
+                                        }
+                                    }
+                                },
+                                onError = { msg ->
+                                    errorMessage = msg
+                                }
+                            )
                         }
                     },
+                    enabled = !isLoading,
                     modifier = Modifier.fillMaxWidth().height(46.dp)
                 ) {
                     Icon(Icons.Default.Fingerprint, contentDescription = null)
@@ -212,7 +229,6 @@ fun LoginScreen(
                 HorizontalDivider()
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Apartado para registrarse
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
@@ -226,7 +242,6 @@ fun LoginScreen(
         }
     }
 
-    // --- DIÁLOGO DE REGISTRO DE CLIENTE ---
     if (showRegisterDialog) {
         var regUser by remember { mutableStateOf("") }
         var regPass by remember { mutableStateOf("") }
@@ -292,7 +307,6 @@ fun LoginScreen(
         )
     }
 
-    // --- DIÁLOGO DE RECUPERAR USUARIO / CONTRASEÑA ---
     if (showForgotDialog) {
         var recUser by remember { mutableStateOf(username) }
         var newPass by remember { mutableStateOf("") }
