@@ -31,7 +31,6 @@ fun ClientScreen(nombre: String, onLogout: () -> Unit) {
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
 
-    // Estados del chat con IA
     val chatMessages = remember {
         mutableStateListOf(
             ChatBubble(
@@ -198,7 +197,11 @@ fun ClientScreen(nombre: String, onLogout: () -> Unit) {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(products) { prod ->
                             val qty = cart[prod] ?: 0
-                            val canAdd = (prod.stock - qty) > 0
+                            val isPizza = prod.category.equals("Pizzas", ignoreCase = true) ||
+                                    prod.name.lowercase().contains("pizza") ||
+                                    prod.stock >= 900
+                            val canAdd = isPizza || (prod.stock - qty) > 0
+
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.padding(16.dp).fillMaxWidth(),
@@ -209,7 +212,12 @@ fun ClientScreen(nombre: String, onLogout: () -> Unit) {
                                         Text(prod.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         Text(prod.description, style = MaterialTheme.typography.bodySmall, color = PizzeriaColors.TextMuted)
                                         Spacer(Modifier.height(4.dp))
-                                        Text("$${prod.price}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            text = if (isPizza) "$${prod.price}  •  Preparada al momento"
+                                            else "$${prod.price}  •  Disponibles: ${prod.stock - qty}",
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
                                     }
                                     Button(
                                         onClick = { cart[prod] = qty + 1 },
