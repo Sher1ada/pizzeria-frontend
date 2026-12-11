@@ -29,6 +29,7 @@ fun AdminScreen(nombre: String, onLogout: () -> Unit) {
     val roles = listOf("ADMIN", "SUPERVISOR", "VENDEDOR", "CLIENTE")
 
     // Campos formulario producto
+    var isPreparedItem by remember { mutableStateOf(true) }
     var prodName by remember { mutableStateOf("") }
     var prodDesc by remember { mutableStateOf("") }
     var prodPrice by remember { mutableStateOf("") }
@@ -52,7 +53,7 @@ fun AdminScreen(nombre: String, onLogout: () -> Unit) {
             PizzeriaTopBar(title = "Hola, $nombre", roleBadge = "Administrador", onLogout = onLogout)
         }
     ) { padding ->
-        ResponsiveContainer(modifier = Modifier.padding(padding)) { isWide ->
+        ResponsiveContainer(modifier = Modifier.padding(padding)) {
             Column(modifier = Modifier.fillMaxSize()) {
                 TabRow(selectedTabIndex = selectedTab) {
                     Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Usuarios (${users.size})") })
@@ -89,7 +90,6 @@ fun AdminScreen(nombre: String, onLogout: () -> Unit) {
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
                                     )
-                                    // Selector de Rol
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                         roles.forEach { role ->
                                             FilterChip(
@@ -160,24 +160,76 @@ fun AdminScreen(nombre: String, onLogout: () -> Unit) {
                         item {
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Agregar Producto al Menú", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    OutlinedTextField(value = prodName, onValueChange = { prodName = it }, label = { Text("Nombre de pizza / bebida") }, modifier = Modifier.fillMaxWidth())
-                                    OutlinedTextField(value = prodDesc, onValueChange = { prodDesc = it }, label = { Text("Descripción") }, modifier = Modifier.fillMaxWidth())
+                                    Text("Ampliar Menú", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(
+                                            selected = isPreparedItem,
+                                            onClick = { isPreparedItem = true },
+                                            label = { Text("Especialidad del Menú (Sin inventario)") }
+                                        )
+                                        FilterChip(
+                                            selected = !isPreparedItem,
+                                            onClick = { isPreparedItem = false },
+                                            label = { Text("Bebida / Insumo (Con stock)") }
+                                        )
+                                    }
+
+                                    OutlinedTextField(
+                                        value = prodName,
+                                        onValueChange = { prodName = it },
+                                        label = {
+                                            Text(
+                                                if (isPreparedItem) "Nombre de la especialidad o platillo"
+                                                else "Nombre de bebida o producto con inventario"
+                                            )
+                                        },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    OutlinedTextField(
+                                        value = prodDesc,
+                                        onValueChange = { prodDesc = it },
+                                        label = { Text("Descripción") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        OutlinedTextField(value = prodPrice, onValueChange = { prodPrice = it }, label = { Text("Precio ($)") }, modifier = Modifier.weight(1f))
-                                        OutlinedTextField(value = prodStock, onValueChange = { prodStock = it }, label = { Text("Stock inicial") }, modifier = Modifier.weight(1f))
+                                        OutlinedTextField(
+                                            value = prodPrice,
+                                            onValueChange = { prodPrice = it },
+                                            label = { Text("Precio ($)") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (!isPreparedItem) {
+                                            OutlinedTextField(
+                                                value = prodStock,
+                                                onValueChange = { prodStock = it },
+                                                label = { Text("Stock inicial") },
+                                                singleLine = true,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
                                     }
                                     Button(
                                         onClick = {
                                             val priceVal = prodPrice.toDoubleOrNull()
-                                            val stockVal = prodStock.toIntOrNull()
+                                            val stockVal = if (isPreparedItem) 9999 else prodStock.toIntOrNull()
                                             if (prodName.isBlank() || priceVal == null || priceVal <= 0 || stockVal == null || stockVal < 0) {
                                                 isError = true
-                                                statusMsg = "Verifica nombre, precio mayor a 0 y stock válido."
+                                                statusMsg = if (isPreparedItem) {
+                                                    "Verifica el nombre y un precio mayor a 0."
+                                                } else {
+                                                    "Verifica nombre, precio mayor a 0 y stock inicial válido."
+                                                }
                                                 return@Button
                                             }
+                                            val category = if (isPreparedItem) "Pizzas" else "Bebidas"
                                             scope.launch {
-                                                val res = KtorClient.createProduct(ProductRequest(prodName, prodDesc, priceVal, "Pizzas", stockVal))
+                                                val res = KtorClient.createProduct(
+                                                    ProductRequest(prodName, prodDesc, priceVal, category, stockVal)
+                                                )
                                                 isError = !res.success
                                                 statusMsg = res.message
                                                 if (res.success) {
@@ -190,13 +242,17 @@ fun AdminScreen(nombre: String, onLogout: () -> Unit) {
                                     ) {
                                         Icon(Icons.Default.Add, contentDescription = null)
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Guardar Producto")
+                                        Text("Guardar en el Menú")
                                     }
                                 }
                             }
                         }
 
                         items(products) { prod ->
+                            val isMenuOnly = prod.category.equals("Pizzas", ignoreCase = true) ||
+                                    prod.name.lowercase().contains("pizza") ||
+                                    prod.stock >= 900
+
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.padding(14.dp).fillMaxWidth(),
@@ -206,7 +262,12 @@ fun AdminScreen(nombre: String, onLogout: () -> Unit) {
                                     Column(Modifier.weight(1f)) {
                                         Text(prod.name, fontWeight = FontWeight.Bold)
                                         Text(prod.description, style = MaterialTheme.typography.bodySmall, color = PizzeriaColors.TextMuted)
-                                        Text("$${prod.price}  •  Stock: ${prod.stock}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = if (isMenuOnly) "$${prod.price}  •  Preparado al momento (Menú)"
+                                            else "$${prod.price}  •  Stock: ${prod.stock}",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
                                     IconButton(onClick = {
                                         scope.launch {

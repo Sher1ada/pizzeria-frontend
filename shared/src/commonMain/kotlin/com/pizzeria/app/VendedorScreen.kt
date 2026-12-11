@@ -19,6 +19,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private fun Product.isPizzaOnDemand(): Boolean {
+    val n = name.lowercase()
+    return n.contains("pizza") || stock >= 900
+}
+
 @Composable
 fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
     var products by remember { mutableStateOf<List<Product>>(emptyList()) }
@@ -42,7 +47,6 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
         }
     }
 
-    // Sondeo automático cada 5 segundos
     LaunchedEffect(Unit) {
         PushNotificationHelper.requestPermission()
         while (true) {
@@ -72,9 +76,7 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
 
                 knownPendingIds = currentIds
                 pendingOrders = latestPending
-            } catch (_: Exception) {
-                // Si hay un microcorte de red, reintenta en el siguiente ciclo sin romper el bucle
-            }
+            } catch (_: Exception) { }
             delay(5_000)
         }
     }
@@ -88,128 +90,140 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
     ) { padding ->
         ResponsiveContainer(modifier = Modifier.padding(padding)) { isWide ->
             val catalogSection: @Composable (Modifier) -> Unit = { mod ->
-                Column(mod) {
-                    StatusBanner(message = statusMsg, isError = isError)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Pedidos Entrantes (${pendingOrders.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Row {
-                            IconButton(onClick = {
-                                PushNotificationHelper.requestPermission()
-                                PushNotificationHelper.showNotification(
-                                    title = "Alertas Activadas",
-                                    body = "Recibirás avisos aquí cuando lleguen nuevos pedidos."
-                                )
-                            }) {
-                                Icon(Icons.Default.NotificationsActive, contentDescription = "Probar notificaciones")
-                            }
-                            IconButton(onClick = { refreshData() }) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Actualizar pedidos")
-                            }
-                        }
-                    }
-
-                    if (pendingOrders.isEmpty()) {
-                        Text(
-                            text = "No hay pedidos pendientes de clientes o IA.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PizzeriaColors.TextMuted
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pendingOrders.forEach { order ->
-                                val isThisOrderProcessing = processingOrderId == order.id
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                LazyColumn(
+                    modifier = mod,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    item {
+                        StatusBanner(message = statusMsg, isError = isError)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Pedidos Entrantes (${pendingOrders.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Row {
+                                IconButton(onClick = {
+                                    PushNotificationHelper.requestPermission()
+                                    PushNotificationHelper.showNotification(
+                                        title = "Alertas Activadas",
+                                        body = "Recibirás avisos aquí cuando lleguen nuevos pedidos."
                                     )
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp).fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                text = "${order.quantity}x ${order.productName}",
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "Origen: ${order.sellerUsername}  •  Total: $${order.total}",
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                        }
-                                        Button(
-                                            onClick = {
-                                                processingOrderId = order.id
-                                                scope.launch {
-                                                    try {
-                                                        val res = KtorClient.completeOrder(order.id, nombre)
-                                                        isError = !res.success
-                                                        statusMsg = res.message
-                                                        if (res.success) {
-                                                            pendingOrders = pendingOrders.filterNot { it.id == order.id }
-                                                            refreshData()
-                                                        }
-                                                    } finally {
-                                                        processingOrderId = null
-                                                    }
-                                                }
-                                            },
-                                            enabled = processingOrderId == null
-                                        ) {
-                                            Icon(Icons.Default.CheckCircle, contentDescription = null)
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(if (isThisOrderProcessing) "Cobrando..." else "Cobrar")
-                                        }
-                                    }
+                                }) {
+                                    Icon(Icons.Default.NotificationsActive, contentDescription = "Probar notificaciones")
+                                }
+                                IconButton(onClick = { refreshData() }) {
+                                    Icon(Icons.Default.Refresh, contentDescription = "Actualizar pedidos")
                                 }
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(16.dp))
-                    HorizontalDivider()
-                    Spacer(Modifier.height(12.dp))
-
-                    Text("Menú Disponible", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(products) { prod ->
-                            val inCart = cart[prod] ?: 0
-                            val available = prod.stock - inCart
-                            Card(modifier = Modifier.fillMaxWidth()) {
+                    if (pendingOrders.isEmpty()) {
+                        item {
+                            Text(
+                                text = "No hay pedidos pendientes de clientes o IA.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PizzeriaColors.TextMuted
+                            )
+                        }
+                    } else {
+                        items(pendingOrders, key = { "order_${it.id}" }) { order ->
+                            val isThisOrderProcessing = processingOrderId == order.id
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                                )
+                            ) {
                                 Row(
                                     modifier = Modifier.padding(12.dp).fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(prod.name, fontWeight = FontWeight.Bold)
                                         Text(
-                                            "$${prod.price}  •  Disponibles: $available",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = PizzeriaColors.TextMuted
+                                            text = "${order.quantity}x ${order.productName}",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Origen: ${order.sellerUsername}  •  Total: $${order.total}",
+                                            style = MaterialTheme.typography.bodySmall
                                         )
                                     }
                                     Button(
-                                        onClick = { cart[prod] = inCart + 1 },
-                                        enabled = available > 0
+                                        onClick = {
+                                            processingOrderId = order.id
+                                            scope.launch {
+                                                try {
+                                                    val res = KtorClient.completeOrder(order.id, nombre)
+                                                    isError = !res.success
+                                                    statusMsg = res.message
+                                                    if (res.success) {
+                                                        pendingOrders = pendingOrders.filterNot { it.id == order.id }
+                                                        refreshData()
+                                                    }
+                                                } finally {
+                                                    processingOrderId = null
+                                                }
+                                            }
+                                        },
+                                        enabled = processingOrderId == null
                                     ) {
-                                        Icon(Icons.Default.AddShoppingCart, contentDescription = null)
+                                        Icon(Icons.Default.CheckCircle, contentDescription = null)
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Agregar")
+                                        Text(if (isThisOrderProcessing) "Cobrando..." else "Cobrar")
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(Modifier.height(8.dp))
+                        HorizontalDivider()
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Menú Disponible",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    items(products, key = { "prod_${it.id}" }) { prod ->
+                        val inCart = cart[prod] ?: 0
+                        val isPrepared = prod.isPizzaOnDemand()
+                        val available = prod.stock - inCart
+                        val canAdd = isPrepared || available > 0
+
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(12.dp).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(prod.name, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (isPrepared) "$${prod.price}  •  Preparada al momento"
+                                        else "$${prod.price}  •  Disponibles: $available",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = PizzeriaColors.TextMuted
+                                    )
+                                }
+                                Button(
+                                    onClick = { cart[prod] = inCart + 1 },
+                                    enabled = canAdd
+                                ) {
+                                    Icon(Icons.Default.AddShoppingCart, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Agregar")
                                 }
                             }
                         }
