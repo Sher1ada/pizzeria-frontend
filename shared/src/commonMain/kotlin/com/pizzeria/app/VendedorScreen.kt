@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -15,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -26,16 +28,56 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
     var isError by remember { mutableStateOf(false) }
     var isProcessingCart by remember { mutableStateOf(false) }
     var processingOrderId by remember { mutableStateOf<Int?>(null) }
+    var knownPendingIds by remember { mutableStateOf<Set<Int>?>(null) }
     val scope = rememberCoroutineScope()
 
     fun refreshData() {
         scope.launch {
-            products = KtorClient.fetchProducts()
-            pendingOrders = KtorClient.fetchOrders().filter { it.status == "PENDIENTE" }
+            try {
+                products = KtorClient.fetchProducts()
+                val latestPending = KtorClient.fetchOrders().filter { it.status == "PENDIENTE" }
+                knownPendingIds = latestPending.map { it.id }.toSet()
+                pendingOrders = latestPending
+            } catch (_: Exception) { }
         }
     }
 
-    LaunchedEffect(Unit) { refreshData() }
+    // Sondeo automático cada 5 segundos
+    LaunchedEffect(Unit) {
+        PushNotificationHelper.requestPermission()
+        while (true) {
+            try {
+                val fetchedProducts = KtorClient.fetchProducts()
+                if (fetchedProducts.isNotEmpty()) products = fetchedProducts
+
+                val latestPending = KtorClient.fetchOrders().filter { it.status == "PENDIENTE" }
+                val currentIds = latestPending.map { it.id }.toSet()
+
+                val prevIds = knownPendingIds
+                if (prevIds != null) {
+                    val brandNewOrders = latestPending.filter { it.id !in prevIds }
+                    if (brandNewOrders.isNotEmpty()) {
+                        val first = brandNewOrders.first()
+                        isError = false
+                        statusMsg = "¡Nuevo pedido (#${first.id})! ${first.quantity}x ${first.productName} (${first.sellerUsername})"
+
+                        brandNewOrders.forEach { order ->
+                            PushNotificationHelper.showNotification(
+                                title = "Nuevo Pedido Entrante (#${order.id})",
+                                body = "${order.quantity}x ${order.productName} (${order.sellerUsername}) - $${order.total}"
+                            )
+                        }
+                    }
+                }
+
+                knownPendingIds = currentIds
+                pendingOrders = latestPending
+            } catch (_: Exception) {
+                // Si hay un microcorte de red, reintenta en el siguiente ciclo sin romper el bucle
+            }
+            delay(5_000)
+        }
+    }
 
     val totalCobro = cart.entries.sumOf { (prod, qty) -> prod.price * qty }
 
@@ -49,7 +91,6 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
                 Column(mod) {
                     StatusBanner(message = statusMsg, isError = isError)
 
-                    // --- BANDEJA DE PEDIDOS ENTRANTES (IA / WEB CLIENTES) ---
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -61,8 +102,19 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        IconButton(onClick = { refreshData() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Actualizar pedidos")
+                        Row {
+                            IconButton(onClick = {
+                                PushNotificationHelper.requestPermission()
+                                PushNotificationHelper.showNotification(
+                                    title = "Alertas Activadas",
+                                    body = "Recibirás avisos aquí cuando lleguen nuevos pedidos."
+                                )
+                            }) {
+                                Icon(Icons.Default.NotificationsActive, contentDescription = "Probar notificaciones")
+                            }
+                            IconButton(onClick = { refreshData() }) {
+                                Icon(Icons.Default.Refresh, contentDescription = "Actualizar pedidos")
+                            }
                         }
                     }
 
@@ -130,7 +182,6 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
                     HorizontalDivider()
                     Spacer(Modifier.height(12.dp))
 
-                    // --- CATÁLOGO PARA VENTA DIRECTA EN MOSTRADOR ---
                     Text("Menú Disponible", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
