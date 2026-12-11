@@ -21,6 +21,7 @@ data class AiChatResponse(
     val reply: String,
     val orderCreated: Boolean = false
 )
+
 @Serializable
 data class ProductRequest(
     val name: String,
@@ -95,8 +96,10 @@ object KtorClient {
     suspend fun completeOrder(orderId: Int, sellerName: String): ApiResponse {
         return try {
             client.put("$BASE_URL/orders/$orderId/complete") {
+                contentType(ContentType.Application.Json)
                 header("X-User-Role", currentUserRole)
                 header("X-Seller-Name", sellerName)
+                setBody("{}")
             }.safeBody()
         } catch (e: Exception) {
             ApiResponse(false, "Error al despachar pedido: ${e.message}")

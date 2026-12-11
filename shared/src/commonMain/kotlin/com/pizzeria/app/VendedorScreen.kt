@@ -24,7 +24,8 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
     val cart = remember { mutableStateMapOf<Product, Int>() }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
-    var isProcessing by remember { mutableStateOf(false) }
+    var isProcessingCart by remember { mutableStateOf(false) }
+    var processingOrderId by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
 
     fun refreshData() {
@@ -72,6 +73,7 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             pendingOrders.forEach { order ->
+                                val isThisOrderProcessing = processingOrderId == order.id
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = CardDefaults.cardColors(
@@ -95,22 +97,27 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
                                         }
                                         Button(
                                             onClick = {
-                                                isProcessing = true
+                                                processingOrderId = order.id
                                                 scope.launch {
-                                                    val res = KtorClient.completeOrder(order.id, nombre)
-                                                    isProcessing = false
-                                                    isError = !res.success
-                                                    statusMsg = res.message
-                                                    if (res.success) {
-                                                        refreshData()
+                                                    try {
+                                                        val res = KtorClient.completeOrder(order.id, nombre)
+                                                        isError = !res.success
+                                                        statusMsg = res.message
+                                                        if (res.success) {
+                                                            // Lo quitamos de inmediato de la vista y recargamos
+                                                            pendingOrders = pendingOrders.filterNot { it.id == order.id }
+                                                            refreshData()
+                                                        }
+                                                    } finally {
+                                                        processingOrderId = null
                                                     }
                                                 }
                                             },
-                                            enabled = !isProcessing
+                                            enabled = processingOrderId == null
                                         ) {
                                             Icon(Icons.Default.CheckCircle, contentDescription = null)
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Cobrar")
+                                            Text(if (isThisOrderProcessing) "Cobrando..." else "Cobrar")
                                         }
                                     }
                                 }
@@ -192,27 +199,30 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
                             }
                             Button(
                                 onClick = {
-                                    isProcessing = true
+                                    isProcessingCart = true
                                     scope.launch {
-                                        val items = cart.mapNotNull { (p, q) ->
-                                            p.id.toIntOrNull()?.let { OrderItemRequest(it, q) }
-                                        }
-                                        val res = KtorClient.createOrder(CreateOrderRequest(nombre, items))
-                                        isProcessing = false
-                                        isError = !res.success
-                                        statusMsg = res.message
-                                        if (res.success) {
-                                            cart.clear()
-                                            refreshData()
+                                        try {
+                                            val items = cart.mapNotNull { (p, q) ->
+                                                p.id.toIntOrNull()?.let { OrderItemRequest(it, q) }
+                                            }
+                                            val res = KtorClient.createOrder(CreateOrderRequest(nombre, items))
+                                            isError = !res.success
+                                            statusMsg = res.message
+                                            if (res.success) {
+                                                cart.clear()
+                                                refreshData()
+                                            }
+                                        } finally {
+                                            isProcessingCart = false
                                         }
                                     }
                                 },
-                                enabled = !isProcessing,
+                                enabled = !isProcessingCart,
                                 modifier = Modifier.fillMaxWidth().height(48.dp)
                             ) {
                                 Icon(Icons.Default.PointOfSale, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text(if (isProcessing) "Registrando..." else "Cobrar y Registrar Venta")
+                                Text(if (isProcessingCart) "Registrando..." else "Cobrar y Registrar Venta")
                             }
                         }
                     }
