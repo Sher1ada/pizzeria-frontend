@@ -11,6 +11,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
+data class AiChatRequest(
+    val username: String,
+    val message: String
+)
+
+@Serializable
+data class AiChatResponse(
+    val reply: String,
+    val orderCreated: Boolean = false
+)
+@Serializable
 data class ProductRequest(
     val name: String,
     val description: String = "",
@@ -78,6 +89,28 @@ object KtorClient {
             requestTimeoutMillis = 60_000
             connectTimeoutMillis = 60_000
             socketTimeoutMillis = 60_000
+        }
+    }
+
+    suspend fun completeOrder(orderId: Int, sellerName: String): ApiResponse {
+        return try {
+            client.put("$BASE_URL/orders/$orderId/complete") {
+                header("X-User-Role", currentUserRole)
+                header("X-Seller-Name", sellerName)
+            }.safeBody()
+        } catch (e: Exception) {
+            ApiResponse(false, "Error al despachar pedido: ${e.message}")
+        }
+    }
+
+    suspend fun askAiAssistant(username: String, message: String): AiChatResponse {
+        return try {
+            client.post("$BASE_URL/ai/chat") {
+                contentType(ContentType.Application.Json)
+                setBody(AiChatRequest(username, message))
+            }.safeBody()
+        } catch (e: Exception) {
+            AiChatResponse("Error al conectar con el asistente: ${e.message}", false)
         }
     }
 
