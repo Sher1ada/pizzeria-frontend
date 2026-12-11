@@ -24,6 +24,11 @@ data class AiChatResponse(
 )
 
 @Serializable
+data class CompleteOrderRequest(
+    val sellerName: String
+)
+
+@Serializable
 data class ProductRequest(
     val name: String,
     val description: String = "",
@@ -99,9 +104,7 @@ object KtorClient {
             withTimeout(12_000) {
                 client.post("$BASE_URL/orders/$orderId/complete") {
                     contentType(ContentType.Application.Json)
-                    header("X-User-Role", currentUserRole)
-                    header("X-Seller-Name", sellerName)
-                    setBody("{}")
+                    setBody(CompleteOrderRequest(sellerName))
                 }.safeBody()
             }
         } catch (e: Exception) {
