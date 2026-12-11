@@ -7,6 +7,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -73,7 +74,7 @@ data class ApiResponse(
 )
 
 object KtorClient {
-    private const val BASE_URL = "https://pizzeria-backend-ez13.onrender.com"
+    private const val BASE_URL = "[https://pizzeria-backend-ez13.onrender.com](https://pizzeria-backend-ez13.onrender.com)"
 
     var currentUserRole: String = ""
 
@@ -95,14 +96,16 @@ object KtorClient {
 
     suspend fun completeOrder(orderId: Int, sellerName: String): ApiResponse {
         return try {
-            client.put("$BASE_URL/orders/$orderId/complete") {
-                contentType(ContentType.Application.Json)
-                header("X-User-Role", currentUserRole)
-                header("X-Seller-Name", sellerName)
-                setBody("{}")
-            }.safeBody()
+            withTimeout(12_000) {
+                client.post("$BASE_URL/orders/$orderId/complete") {
+                    contentType(ContentType.Application.Json)
+                    header("X-User-Role", currentUserRole)
+                    header("X-Seller-Name", sellerName)
+                    setBody("{}")
+                }.safeBody()
+            }
         } catch (e: Exception) {
-            ApiResponse(false, "Error al despachar pedido: ${e.message}")
+            ApiResponse(false, "Error o tiempo agotado al cobrar: ${e.message}")
         }
     }
 
