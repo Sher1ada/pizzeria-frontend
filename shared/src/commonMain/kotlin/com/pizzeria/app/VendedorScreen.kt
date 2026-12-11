@@ -47,6 +47,8 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
         ResponsiveContainer(modifier = Modifier.padding(padding)) { isWide ->
             val catalogSection: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
+                    StatusBanner(message = statusMsg, isError = isError)
+
                     // --- BANDEJA DE PEDIDOS ENTRANTES (IA / WEB CLIENTES) ---
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -168,7 +170,6 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
                 Card(modifier = mod, elevation = CardDefaults.cardElevation(4.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Orden Actual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        StatusBanner(message = statusMsg, isError = isError)
 
                         if (cart.isEmpty()) {
                             Text("Selecciona productos del menú para cobrar.", color = PizzeriaColors.TextMuted)
