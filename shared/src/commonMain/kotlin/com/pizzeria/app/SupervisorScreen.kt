@@ -31,6 +31,12 @@ fun SupervisorScreen(nombre: String, onLogout: () -> Unit) {
     LaunchedEffect(Unit) { loadData() }
 
     val totalIngresos = orders.sumOf { it.total }
+    val inventoryProducts = products.filter { prod ->
+        val isPizza = prod.category.equals("Pizzas", ignoreCase = true) ||
+                prod.name.lowercase().contains("pizza") ||
+                prod.stock >= 900
+        !isPizza
+    }
 
     Scaffold(
         topBar = {
@@ -81,37 +87,47 @@ fun SupervisorScreen(nombre: String, onLogout: () -> Unit) {
                 }
 
                 item {
-                    Text("Control de Inventario", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Control de Inventario (Bebidas e Insumos)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
 
-                items(products) { prod ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.padding(14.dp).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(prod.name, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = "Stock actual: ${prod.stock} unidades",
-                                    color = if (prod.stock < 5) MaterialTheme.colorScheme.error else PizzeriaColors.SuccessGreen,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            OutlinedButton(onClick = {
-                                scope.launch {
-                                    val res = KtorClient.updateProduct(
-                                        prod.id,
-                                        ProductRequest(prod.name, prod.description, prod.price, prod.category, prod.stock + 5)
+                if (inventoryProducts.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No hay bebidas o productos con control de inventario registrados.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PizzeriaColors.TextMuted
+                        )
+                    }
+                } else {
+                    items(inventoryProducts) { prod ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(14.dp).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(prod.name, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "Stock actual: ${prod.stock} unidades",
+                                        color = if (prod.stock < 5) MaterialTheme.colorScheme.error else PizzeriaColors.SuccessGreen,
+                                        fontWeight = FontWeight.Medium
                                     )
-                                    statusMsg = if (res.success) "+5 unidades agregadas a ${prod.name}" else res.message
-                                    loadData()
                                 }
-                            }) {
-                                Icon(Icons.Default.AddCircle, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text("+5 Stock")
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        val res = KtorClient.updateProduct(
+                                            prod.id,
+                                            ProductRequest(prod.name, prod.description, prod.price, prod.category, prod.stock + 5)
+                                        )
+                                        statusMsg = if (res.success) "+5 unidades agregadas a ${prod.name}" else res.message
+                                        loadData()
+                                    }
+                                }) {
+                                    Icon(Icons.Default.AddCircle, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("+5 Stock")
+                                }
                             }
                         }
                     }
