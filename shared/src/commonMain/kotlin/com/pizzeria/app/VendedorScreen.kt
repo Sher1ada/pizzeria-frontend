@@ -5,8 +5,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddShoppingCart
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,17 +20,21 @@ import kotlinx.coroutines.launch
 @Composable
 fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
     var products by remember { mutableStateOf<List<Product>>(emptyList()) }
+    var pendingOrders by remember { mutableStateOf<List<OrderDTO>>(emptyList()) }
     val cart = remember { mutableStateMapOf<Product, Int>() }
     var statusMsg by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
     var isProcessing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    fun refreshProducts() {
-        scope.launch { products = KtorClient.fetchProducts() }
+    fun refreshData() {
+        scope.launch {
+            products = KtorClient.fetchProducts()
+            pendingOrders = KtorClient.fetchOrders().filter { it.status == "PENDIENTE" }
+        }
     }
 
-    LaunchedEffect(Unit) { refreshProducts() }
+    LaunchedEffect(Unit) { refreshData() }
 
     val totalCobro = cart.entries.sumOf { (prod, qty) -> prod.price * qty }
 
@@ -40,6 +46,83 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
         ResponsiveContainer(modifier = Modifier.padding(padding)) { isWide ->
             val catalogSection: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod) {
+                    // --- BANDEJA DE PEDIDOS ENTRANTES (IA / WEB CLIENTES) ---
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Pedidos Entrantes (${pendingOrders.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        IconButton(onClick = { refreshData() }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Actualizar pedidos")
+                        }
+                    }
+
+                    if (pendingOrders.isEmpty()) {
+                        Text(
+                            text = "No hay pedidos pendientes de clientes o IA.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PizzeriaColors.TextMuted
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pendingOrders.forEach { order ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp).fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${order.quantity}x ${order.productName}",
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "Origen: ${order.sellerUsername}  •  Total: $${order.total}",
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        Button(
+                                            onClick = {
+                                                isProcessing = true
+                                                scope.launch {
+                                                    val res = KtorClient.completeOrder(order.id, nombre)
+                                                    isProcessing = false
+                                                    isError = !res.success
+                                                    statusMsg = res.message
+                                                    if (res.success) {
+                                                        refreshData()
+                                                    }
+                                                }
+                                            },
+                                            enabled = !isProcessing
+                                        ) {
+                                            Icon(Icons.Default.CheckCircle, contentDescription = null)
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Cobrar")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(12.dp))
+
+                    // --- CATÁLOGO PARA VENTA DIRECTA EN MOSTRADOR ---
                     Text("Menú Disponible", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -54,7 +137,11 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(prod.name, fontWeight = FontWeight.Bold)
-                                        Text("$${prod.price}  •  Disponibles: $available", style = MaterialTheme.typography.bodySmall, color = PizzeriaColors.TextMuted)
+                                        Text(
+                                            "$${prod.price}  •  Disponibles: $available",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = PizzeriaColors.TextMuted
+                                        )
                                     }
                                     Button(
                                         onClick = { cart[prod] = inCart + 1 },
@@ -96,7 +183,12 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
                             HorizontalDivider()
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("TOTAL A COBRAR:", fontWeight = FontWeight.Bold)
-                                Text("$${totalCobro}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    "$${totalCobro}",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                             Button(
                                 onClick = {
@@ -111,7 +203,7 @@ fun VendedorScreen(nombre: String, onLogout: () -> Unit) {
                                         statusMsg = res.message
                                         if (res.success) {
                                             cart.clear()
-                                            refreshProducts()
+                                            refreshData()
                                         }
                                     }
                                 },
